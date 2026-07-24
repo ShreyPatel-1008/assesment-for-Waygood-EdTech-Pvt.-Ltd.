@@ -1,0 +1,107 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [ "main" ]
+
+jobs:
+  lint_and_build:
+    name: Lint, Build, and Push
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout app code
+        uses: actions/checkout@v4
+
+      # 1. LINTING
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Lint Frontend
+        working-directory: ./frontend
+        run: npm ci && npx eslint . || exit 1
+      - name: Lint Backend
+        working-directory: ./backend
+        run: npm ci && npx eslint . || exit 1
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.9'
+      - name: Lint Worker
+        working-directory: ./worker
+        run: pip install ruff && ruff check . || exit 1
+
+      # 2. DOCKER SETUP
+      # NOTE: Credentials are NOT hardcoded here. We securely access them via GitHub Secrets.
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Set SHA Tag
+        id: vars
+        run: echo "sha_short=$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
+
+      # 3. BUILD AND PUSH
+      - name: Build and Push Backend
+        uses: docker/build-push-action@v5
+        with:
+          context: ./backend
+          push: true
+          tags: ${{ secrets.DOCKERHUB_USERNAME }}/task-backend:${{ steps.vars.outputs.sha_short }},${{ secrets.DOCKERHUB_USERNAME }}/task-backend:latest
+
+      - name: Build and Push Frontend
+        uses: docker/build-push-action@v5
+        with:
+          context: ./frontend
+          push: true
+          tags: ${{ secrets.DOCKERHUB_USERNAME }}/task-frontend:${{ steps.vars.outputs.sha_short }},${{ secrets.DOCKERHUB_USERNAME }}/task-frontend:latest
+
+      - name: Build and Push Worker
+        uses: docker/build-push-action@v5
+        with:
+          context: ./worker
+          push: true
+          tags: ${{ secrets.DOCKERHUB_USERNAME }}/task-worker:${{ steps.vars.outputs.sha_short }},${{ secrets.DOCKERHUB_USERNAME }}/task-worker:latest
+
+  update_infra_repo:
+    name: Update Infra Repo (GitOps Trigger)
+    needs: lint_and_build
+    runs-on: ubuntu-latest
+    steps:
+      # NOTE: The PAT is strictly pulled from secrets. No tokens are hardcoded.
+      - name: Checkout Infra Repo
+        uses: actions/checkout@v4
+        with:
+          repository: 'your-username/your-infra-repo' # REPLACE WITH YOUR INFRA REPO
+          token: ${{ secrets.INFRA_REPO_PAT }}
+          path: infra-repo
+
+      - name: Update Deployment YAMLs with new image tags
+        working-directory: infra-repo
+        run: |
+          SHA=$(echo ${{ github.sha }} | cut -c1-7)
+          DOCKER_USER=${{ secrets.DOCKERHUB_USERNAME }}
+          
+          # Replace image tags in the deployment files using sed
+          sed -i "s|image: task-backend:latest|image: $DOCKER_USER/task-backend:$SHA|g" manifests/backend/deployment.yaml
+          sed -i "s|image: task-frontend:latest|image: $DOCKER_USER/task-frontend:$SHA|g" manifests/frontend/deployment.yaml
+          sed -i "s|image: task-worker:latest|image: $DOCKER_USER/task-worker:$SHA|g" manifests/worker/deployment.yaml
+          
+          # If the file already contains a previous SHA tag, we need a robust regex to replace it
+          # E.g., sed -i -E "s|image: .*/task-backend:.*|image: $DOCKER_USER/task-backend:$SHA|g" ...
+          sed -i -E "s|image: .*/task-backend:.*|image: $DOCKER_USER/task-backend:$SHA|g" manifests/backend/deployment.yaml
+          sed -i -E "s|image: .*/task-frontend:.*|image: $DOCKER_USER/task-frontend:$SHA|g" manifests/frontend/deployment.yaml
+          sed -i -E "s|image: .*/task-worker:.*|image: $DOCKER_USER/task-worker:$SHA|g" manifests/worker/deployment.yaml
+
+      - name: Commit and Push
+        working-directory: infra-repo
+        run: |
+          git config user.name "GitHub Actions Bot"
+          git config user.email "actions@github.com"
+          git add .
+          git commit -m "chore: update image tags to ${{ github.sha }} [skip ci]" || echo "No changes to commit"
+          git push origin main

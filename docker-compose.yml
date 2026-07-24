@@ -1,0 +1,81 @@
+version: '3.8'
+
+services:
+  mongo:
+    image: mongo:6
+    container_name: task_mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - task_network
+
+  redis:
+    image: redis:7-alpine
+    container_name: task_redis
+    ports:
+      - "6379:6379"
+    networks:
+      - task_network
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: task_backend
+    ports:
+      - "3001:3001"
+    environment:
+      - PORT=3001
+      # Connect to the local mongo container by its service name
+      - MONGODB_URI=mongodb://mongo:27017/taskapp
+      # Alternatively, you can use your cloud URI here:
+      # - MONGODB_URI=${MONGODB_URI} 
+      - REDIS_URL=redis://redis:6379
+      - JWT_SECRET=supersecretjwtkey_replace_me_in_prod
+    depends_on:
+      - mongo
+      - redis
+    networks:
+      - task_network
+
+  worker:
+    build:
+      context: ./worker
+      dockerfile: Dockerfile
+    container_name: task_worker
+    environment:
+      - MONGODB_URI=mongodb://mongo:27017/taskapp
+      # - MONGODB_URI=${MONGODB_URI}
+      - REDIS_URL=redis://redis:6379
+      - PYTHONUNBUFFERED=1
+    depends_on:
+      - mongo
+      - redis
+    networks:
+      - task_network
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: task_frontend
+    ports:
+      - "3000:3000"
+    environment:
+      # Browser-facing URL (not used by server actions, kept for reference)
+      - NEXT_PUBLIC_API_URL=http://localhost:3001
+      # Server-side calls from the frontend container reach backend by service name
+      - API_URL=http://backend:3001
+    depends_on:
+      - backend
+    networks:
+      - task_network
+
+volumes:
+  mongo_data:
+
+networks:
+  task_network:
+    driver: bridge

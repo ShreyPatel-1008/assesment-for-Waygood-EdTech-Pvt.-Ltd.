@@ -1,0 +1,46 @@
+name: PR Check
+
+on:
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  lint:
+    name: Lint Services
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js (Frontend & Backend)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Lint Frontend
+        working-directory: ./frontend
+        run: |
+          npm ci
+          # Assuming you have a lint script, e.g., "lint": "next lint" or "eslint ."
+          # If not, you might need to install eslint: npm install -D eslint
+          npx eslint . || exit 1
+          
+      - name: Lint Backend
+        working-directory: ./backend
+        run: |
+          npm ci
+          # If you don't have eslint installed in the backend package.json, this runs standard eslint
+          npx eslint . || exit 1
+
+      - name: Setup Python (Worker)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.9'
+          
+      - name: Lint Worker
+        working-directory: ./worker
+        run: |
+          pip install ruff
+          # Using ruff for lightning fast Python linting
+          ruff check . || exit 1

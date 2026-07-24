@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: task-config
+  namespace: task-processor
+data:
+  NODE_ENV: "production"
+  PORT: "3001"
+  # In k8s, services communicate using <service-name>.<namespace>.svc.cluster.local
+  # Assuming MongoDB and Redis are also running in the cluster or accessible via these hostnames
+  # For external services like cloud MongoDB, MONGODB_URI should be in secrets instead, 
+  # but keeping REDIS_URL here assuming it's an internal service or similar.
+  REDIS_URL: "redis://task-redis:6379"
+  NEXT_PUBLIC_API_URL: "http://api.taskprocessor.local" # Adjust based on actual ingress hostname
