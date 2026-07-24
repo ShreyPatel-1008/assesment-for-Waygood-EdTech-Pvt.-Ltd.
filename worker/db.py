@@ -1,5 +1,7 @@
 import os
+
 from pymongo import MongoClient
+
 
 def get_db():
     mongo_uri = os.environ.get("MONGODB_URI", "mongodb://localhost:27017/taskapp")

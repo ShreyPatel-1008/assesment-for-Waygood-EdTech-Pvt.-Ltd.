@@ -1,13 +1,15 @@
-import os
 import json
-import time
 import logging
+import os
+import time
+
 import redis
 from bson import ObjectId
 
+import operations
+
 # Local imports
 from db import get_task_collection
-import operations
 
 # Configure logger
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -30,7 +32,7 @@ def main_loop():
             if not result:
                 continue
             
-            queue_name, data = result
+            _, data = result
             job = json.loads(data.decode("utf-8"))
             
             task_id = job.get("taskId")

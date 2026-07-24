@@ -20,18 +20,11 @@ jobs:
 
       - name: Lint Frontend
         working-directory: ./frontend
-        run: |
-          npm ci
-          # Assuming you have a lint script, e.g., "lint": "next lint" or "eslint ."
-          # If not, you might need to install eslint: npm install -D eslint
-          npx eslint . || exit 1
-          
+        run: npm ci && npm run lint
+
       - name: Lint Backend
         working-directory: ./backend
-        run: |
-          npm ci
-          # If you don't have eslint installed in the backend package.json, this runs standard eslint
-          npx eslint . || exit 1
+        run: npm ci && npm run lint
 
       - name: Setup Python (Worker)
         uses: actions/setup-python@v5
@@ -40,7 +33,4 @@ jobs:
           
       - name: Lint Worker
         working-directory: ./worker
-        run: |
-          pip install ruff
-          # Using ruff for lightning fast Python linting
-          ruff check . || exit 1
+        run: pip install ruff && ruff check .
